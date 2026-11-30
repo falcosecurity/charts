@@ -1,4 +1,9 @@
----
+{{- include "falcosidekick.validate" . }}
+{{- $cfg := include "falcosidekick.sidekickConfig" . | fromYaml }}
+{{- $scheme := (dig "tls" "enabled" false $cfg) | ternary "HTTPS" "HTTP" }}
+{{- $port := dig "listen_port" 2801 $cfg | int }}
+{{- $managementPort := dig "management" "listen_port" 2802 $cfg | int }}
+{{- $probes := .Values.probes }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -6,187 +11,166 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "falcosidekick.labels" . | nindent 4 }}
-    app.kubernetes.io/component: core
-    {{- with .Values.customLabels }}
-    {{- toYaml . | nindent 4 }}
-    {{- end }}
-  annotations:
-    {{- with .Values.customAnnotations }}
-    {{- toYaml . | nindent 4 }}
-    {{- end }}
 spec:
   replicas: {{ .Values.replicaCount }}
-  {{- if .Values.revisionHistoryLimit }}
-  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  {{- if eq .Values.database.backend "sqlite" }}
+  strategy:
+    type: Recreate
   {{- end }}
   selector:
     matchLabels:
       {{- include "falcosidekick.selectorLabels" . | nindent 6 }}
-      app.kubernetes.io/component: core
   template:
     metadata:
-      labels:
-        {{- include "falcosidekick.labels" . | nindent 8 }}
-        app.kubernetes.io/component: core
-        {{- if and .Values.config.azure.podIdentityClientID .Values.config.azure.podIdentityName }}
-        aadpodidbinding: {{ include "falcosidekick.fullname" . }}
-        {{- end }}
-        {{- if .Values.config.azure.workloadIdentityClientID }}
-        azure.workload.identity/use: "true"
-        {{- end }}
-        {{- if .Values.podLabels }}
-        {{ toYaml .Values.podLabels | nindent 8 }}
-        {{- end }}
       annotations:
-        checksum/config: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum }}
-        {{- if .Values.podAnnotations }}
-        {{ toYaml .Values.podAnnotations | nindent 8 }}
+        checksum/config: {{ include "falcosidekick.sidekickConfig" . | printf "%s\n" | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "falcosidekick.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
-      {{- if .Values.imagePullSecrets }}
+      {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
-      {{- range .Values.imagePullSecrets }}
-        - name: {{ . }}
+        {{- toYaml . | nindent 8 }}
       {{- end }}
+      serviceAccountName: {{ include "falcosidekick.serviceAccountName" . }}
+      automountServiceAccountToken: {{ or .Values.rbac.policyReport (hasKey (.Values.outputs | default dict) "policyreport") }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
       {{- end }}
-      serviceAccountName: {{ include "falcosidekick.fullname" . }}
-      {{- if .Values.priorityClassName }}
-      priorityClassName: "{{ .Values.priorityClassName }}"
-      {{- end }}
-      {{- if .Values.podSecurityContext }}
       securityContext:
-      {{- toYaml .Values.podSecurityContext | nindent 8}}
-      {{- end }}
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: {{ include "falcosidekick.terminationGracePeriodSeconds" . }}
       containers:
-        - name: {{ .Chart.Name }}
-          image: "{{ .Values.image.registry }}/{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+        - name: falcosidekick
+          image: {{ include "falcosidekick.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - -c
+            - /etc/falcosidekick/config/sidekick.yaml
+            - -o
+            - /etc/falcosidekick/config/outputs.yaml
+            {{- range .Values.extraOutputConfigMaps }}
+            - -o
+            - {{ printf "%s/%s" (include "falcosidekick.extraOutputsDir" .name) (.key | default "outputs.yaml") }}
+            {{- end }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
           ports:
-            - name: http
-              containerPort: 2801
+            - name: {{ lower $scheme }}
+              containerPort: {{ $port }}
               protocol: TCP
-          {{- if .Values.config.tlsserver.deploy }}
-            - name: http-notls
-              containerPort: 2810
+            - name: {{ lower $scheme }}-mgmt
+              containerPort: {{ $managementPort }}
               protocol: TCP
-          {{- end }}
+          startupProbe:
+            httpGet:
+              path: /livez
+              port: {{ $port }}
+              scheme: {{ $scheme }}
+            periodSeconds: {{ $probes.startup.periodSeconds }}
+            timeoutSeconds: {{ $probes.startup.timeoutSeconds }}
+            failureThreshold: {{ include "falcosidekick.startupFailureThreshold" . }}
           livenessProbe:
             httpGet:
-              path: /ping
-              {{- if .Values.config.tlsserver.deploy }}
-              port: http-notls
-              {{- else }}
-              port: http
-              {{- end }}
-            initialDelaySeconds: 10
-            periodSeconds: 5
+              path: /livez
+              port: {{ $port }}
+              scheme: {{ $scheme }}
+            periodSeconds: {{ $probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ $probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ $probes.liveness.failureThreshold }}
           readinessProbe:
             httpGet:
-              path: /ping
-              {{- if .Values.config.tlsserver.deploy }}
-              port: http-notls
-              {{- else }}
-              port: http
-              {{- end }}
-            initialDelaySeconds: 10
-            periodSeconds: 5
-          {{- if .Values.securityContext }}
-          securityContext:
-          {{- toYaml .Values.securityContext | nindent 12 }}
-          {{- end }}
-          {{- if .Values.config.extraArgs }}
-          args:
-          {{ toYaml .Values.config.extraArgs | nindent 12 }}
-          {{- end }}
-          envFrom:
-            - secretRef:
-                name: {{ include "falcosidekick.fullname" . }}
-            {{- if .Values.config.existingSecret }}
-            - secretRef:
-                name: {{ .Values.config.existingSecret }}
-            {{- end }}
-          env:
-            - name: DEBUG
-              value: {{ .Values.config.debug | quote }}
-            - name: CUSTOMFIELDS
-              value: {{ .Values.config.customfields | quote }}
-            - name: TEMPLATEDFIELDS
-              value: {{ .Values.config.templatedfields | quote }}
-            - name: CUSTOMTAGS
-              value: {{ .Values.config.customtags | quote }}
-            - name: OUTPUTFIELDFORMAT
-              value: {{ .Values.config.outputFieldFormat | quote }}
-            - name: BRACKETREPLACER
-              value: {{ .Values.config.bracketreplacer | quote }}
-            - name: MUTUALTLSFILESPATH
-              value: {{ .Values.config.mutualtlsfilespath | quote }}
-            - name: MUTUALTLSCLIENT_CERTFILE
-              value: {{ .Values.config.mutualtlsclient.certfile | quote }}
-            - name: MUTUALTLSCLIENT_KEYFILE
-              value: {{ .Values.config.mutualtlsclient.keyfile | quote }}
-            - name: MUTUALTLSCLIENT_CACERTFILE
-              value: {{ .Values.config.mutualtlsclient.cacertfile | quote }}
-            - name: TLSCLIENT_CACERTFILE
-              value: {{ .Values.config.tlsclient.cacertfile | quote }}
-            {{-  if .Values.config.tlsserver.deploy }}  
-            - name: TLSSERVER_DEPLOY
-              value: {{ .Values.config.tlsserver.deploy | quote }}
-            - name: TLSSERVER_CERTFILE
-              value: {{ .Values.config.tlsserver.certfile | quote }}
-            - name: TLSSERVER_KEYFILE
-              value: {{ .Values.config.tlsserver.keyfile | quote }}
-            - name: TLSSERVER_CACERTFILE
-              value: {{ .Values.config.tlsserver.cacertfile | quote }}
-            - name: TLSSERVER_MUTUALTLS
-              value: {{ .Values.config.tlsserver.mutualtls | quote }}
-            - name: TLSSERVER_NOTLSPORT
-              value: {{ .Values.config.tlsserver.notlsport | quote }}
-            - name: TLSSERVER_NOTLSPATHS
-              value: {{ .Values.config.tlsserver.notlspaths | quote }}
-            {{- end }}
-            {{- if .Values.config.otlp.traces.extraenvvars }}
-            {{ toYaml .Values.config.otlp.traces.extraenvvars | nindent 12 }}
-            {{- end }}
-            {{- if .Values.config.extraEnv }}
-            {{ toYaml .Values.config.extraEnv | nindent 12 }}
-            {{- end }}
+              path: /readyz
+              port: {{ $port }}
+              scheme: {{ $scheme }}
+            periodSeconds: {{ $probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ $probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ $probes.readiness.failureThreshold }}
+          {{- with .Values.resources }}
           resources:
-            {{- toYaml .Values.resources | nindent 12 }}
-        {{- if or .Values.extraVolumeMounts (and .Values.config.tlsserver.deploy (or .Values.config.tlsserver.existingSecret .Values.config.tlsserver.serverkey .Values.config.tlsserver.servercrt .Values.config.tlsserver.cacrt)) }}
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           volumeMounts:
-        {{- if and .Values.config.tlsserver.deploy (or .Values.config.tlsserver.existingSecret .Values.config.tlsserver.serverkey .Values.config.tlsserver.servercrt .Values.config.tlsserver.cacrt) }}
-            - mountPath: /etc/certs/server
-              name: certs-volume
+            - name: config
+              mountPath: /etc/falcosidekick/config
               readOnly: true
-        {{- end }}  
-        {{- if or .Values.extraVolumeMounts }}   
-{{ toYaml .Values.extraVolumeMounts | indent 12 }}
+            {{- range $i, $cm := .Values.extraOutputConfigMaps }}
+            - name: extra-outputs-{{ $i }}
+              mountPath: {{ include "falcosidekick.extraOutputsDir" $cm.name }}
+              readOnly: true
+            {{- end }}
+            {{- range $i, $name := .Values.secrets }}
+            - name: secret-{{ $i }}
+              mountPath: {{ include "falcosidekick.secretDir" $name }}
+              readOnly: true
+            {{- end }}
+            {{- if .Values.tls.secretName }}
+            - name: tls
+              mountPath: /etc/falcosidekick/tls
+              readOnly: true
+            {{- end }}
+            {{- if eq .Values.database.backend "sqlite" }}
+            - name: data
+              mountPath: /var/lib/falcosidekick
+            {{- end }}
+            {{- if and (eq .Values.database.backend "postgres") .Values.database.postgres.passwordSecret.name }}
+            - name: postgres
+              mountPath: /etc/falcosidekick/postgres
+              readOnly: true
+            {{- end }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "falcosidekick.fullname" . }}
+        {{- range $i, $cm := .Values.extraOutputConfigMaps }}
+        - name: extra-outputs-{{ $i }}
+          configMap:
+            name: {{ $cm.name }}
         {{- end }}
+        {{- range $i, $name := .Values.secrets }}
+        - name: secret-{{ $i }}
+          secret:
+            secretName: {{ $name }}
+        {{- end }}
+        {{- if .Values.tls.secretName }}
+        - name: tls
+          secret:
+            secretName: {{ .Values.tls.secretName }}
+        {{- end }}
+        {{- if eq .Values.database.backend "sqlite" }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Values.database.sqlite.persistence.existingClaim | default (include "falcosidekick.suffixedName" (dict "ctx" . "suffix" "-data")) }}
+        {{- end }}
+        {{- if and (eq .Values.database.backend "postgres") .Values.database.postgres.passwordSecret.name }}
+        - name: postgres
+          secret:
+            secretName: {{ .Values.database.postgres.passwordSecret.name }}
+        {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-    {{- with .Values.affinity }}
+      {{- with .Values.affinity }}
       affinity:
         {{- toYaml . | nindent 8 }}
-    {{- end }}
-    {{- with .Values.tolerations }}
+      {{- end }}
+      {{- with .Values.tolerations }}
       tolerations:
         {{- toYaml . | nindent 8 }}
-    {{- end }}
-    {{- if or .Values.extraVolumes (and .Values.config.tlsserver.deploy (or .Values.config.tlsserver.existingSecret .Values.config.tlsserver.serverkey .Values.config.tlsserver.servercrt .Values.config.tlsserver.cacrt)) }}
-      volumes:
-    {{- if and .Values.config.tlsserver.deploy (or .Values.config.tlsserver.existingSecret .Values.config.tlsserver.serverkey .Values.config.tlsserver.servercrt .Values.config.tlsserver.cacrt) }}
-        - name: certs-volume
-          secret:
-            {{- if .Values.config.tlsserver.existingSecret }}
-            secretName: {{.Values.config.tlsserver.existingSecret }}
-            {{- else }}
-            secretName: {{ include "falcosidekick.fullname" . }}-certs
-            {{- end }}
-    {{- end }}
-    {{- if or .Values.extraVolumes }}
-{{ toYaml .Values.extraVolumes | indent 8 }}
-    {{- end }}
-    {{- end }}
+      {{- end }}
