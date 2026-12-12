@@ -5,6 +5,11 @@ numbering uses [semantic versioning](http://semver.org).
 
 Before release 0.1.20, the helm chart can be found in `falcosidekick` [repository](https://github.com/falcosecurity/falcosidekick/tree/master/deploy/helm/falcosidekick).
 
+## 0.14.4
+
+- Use `config.tlsserver.notlsport` for the `http-notls` container port, so the probes reach the no-TLS server when the port is changed
+- Only add the `http-notls` Service port when `config.tlsserver.deploy` is true, since the container port only exists then
+
 ## 0.14.3
 
 - Move the Falcosidekick v2 chart to `charts/falcosidekick-v2`; the chart name stays `falcosidekick` and its versions stay `0.14.x`
