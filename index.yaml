@@ -11270,6 +11270,23 @@ entries:
     version: 0.1.20
   k8s-metacollector:
   - apiVersion: v2
+    appVersion: 0.1.7
+    created: "2026-12-21T13:22:45.451783721Z"
+    description: Install k8s-metacollector to fetch and distribute Kubernetes metadata
+      to Falco instances.
+    digest: e9b8c0c32fb944272a55499551f545668e5f371169c0a5f50e609d1a4bc5eccc
+    home: https://github.com/falcosecurity/k8s-metacollector
+    maintainers:
+    - email: cncf-falco-dev@lists.cncf.io
+      name: The Falco Authors
+    name: k8s-metacollector
+    sources:
+    - https://github.com/falcosecurity/k8s-metacollector
+    type: application
+    urls:
+    - https://github.com/falcosecurity/charts/releases/download/k8s-metacollector-0.3.5/k8s-metacollector-0.3.5.tgz
+    version: 0.3.5
+  - apiVersion: v2
     appVersion: 0.1.6
     created: "2026-12-01T22:32:29.759949901Z"
     description: Install k8s-metacollector to fetch and distribute Kubernetes metadata
@@ -11551,4 +11568,4 @@ entries:
     urls:
     - https://github.com/falcosecurity/charts/releases/download/k8s-metacollector-0.1.0/k8s-metacollector-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-01T22:32:29.761094002Z"
+generated: "2026-12-21T13:22:45.452962881Z"
