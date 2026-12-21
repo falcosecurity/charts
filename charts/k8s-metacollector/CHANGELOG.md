@@ -6,6 +6,10 @@ numbering uses [semantic versioning](http://semver.org).
 
 ## Unreleased
 
+## v0.3.5
+
+* Bump k8s-metacollector to version 0.1.7
+
 ## v0.3.4
 
 * Bump k8s-metacollector to version 0.1.6
