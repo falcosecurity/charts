@@ -5,6 +5,10 @@ numbering uses [semantic versioning](http://semver.org).
 
 Before release 0.1.20, the helm chart can be found in `falcosidekick` [repository](https://github.com/falcosecurity/falcosidekick/tree/master/deploy/helm/falcosidekick).
 
+## 0.14.4
+
+- Pass `config.n8n.headerauthname` and `config.n8n.headerauthvalue` to Falcosidekick. They were missing from the Secret, so no auth header was sent to N8N
+
 ## 0.14.3
 
 - Move the Falcosidekick v2 chart to `charts/falcosidekick-v2`; the chart name stays `falcosidekick` and its versions stay `0.14.x`
