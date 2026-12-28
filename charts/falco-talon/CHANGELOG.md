@@ -3,6 +3,12 @@
 This file documents all notable changes to Falco Talon Helm Chart. The release
 numbering uses [semantic versioning](http://semver.org).
 
+## 0.6.0 - 2026-12-27
+
+- set a restricted `securityContext` by default for the `falco-talon` container (`allowPrivilegeEscalation: false`, all capabilities dropped, `readOnlyRootFilesystem: true`, `runAsNonRoot: true`, `seccompProfile: RuntimeDefault`). Set `securityContext` (or one of its fields) to `null` to remove it
+- mount an `emptyDir` at `/tmp`, where the embedded NATS server keeps its JetStream store. It is skipped when `extraVolumeMounts` already mounts `/tmp`
+- a `file` output whose `destination` is not on a mounted volume can no longer write with the read-only root filesystem: mount one with `extraVolumes` and `extraVolumeMounts`
+
 ## 0.5.1 - 2026-11-27
 
 - render `config.notifiers.loki.customHeaders` as a map, the type Falco Talon's Loki notifier reads for `custom_headers`. The list it rendered before was ignored, so no custom header was sent
