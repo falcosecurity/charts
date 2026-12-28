@@ -64,6 +64,13 @@ Return if ingress supports pathType.
 {{- end -}}
 
 {{/*
+Name of the service account used by Falco Talon
+*/}}
+{{- define "falco-talon.serviceAccountName" -}}
+{{- default (include "falco-talon.name" .) .Values.rbac.serviceAccount.name -}}
+{{- end -}}
+
+{{/*
 Validate if either serviceAccount create is set to true or serviceAccount name is passed
 */}}
 {{- define "falco-talon.validateServiceAccount" -}}

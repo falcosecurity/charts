@@ -4,7 +4,7 @@
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: {{ include "falco-talon.name" . }}
+  name: {{ include "falco-talon.serviceAccountName" . }}
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "falco-talon.labels" . | nindent 4 }}
@@ -208,9 +208,5 @@ roleRef:
   name: {{ include "falco-talon.name" . }}
 subjects:
 - kind: ServiceAccount
-  {{- if .Values.rbac.serviceAccount.create }}
-  name: {{ include "falco-talon.name" . }}
-  {{- else }}
-  name: {{ .Values.rbac.serviceAccount.name }}
-  {{- end }}
+  name: {{ include "falco-talon.serviceAccountName" . }}
   namespace: {{ .Release.Namespace }}
