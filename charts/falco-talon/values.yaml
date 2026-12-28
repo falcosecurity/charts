@@ -28,10 +28,26 @@ podSecurityContext:
   # -- group
   fsGroup: 1234
 
-# -- container security context applied to the falco-talon container. Empty by default;
-# set fields such as readOnlyRootFilesystem, allowPrivilegeEscalation, runAsNonRoot,
-# capabilities and seccompProfile to run the container under a restricted profile.
-securityContext: {}
+# -- container security context applied to the falco-talon container. Restricted by default;
+# set it (or a field) to null to remove it. The root filesystem is read-only: the chart mounts
+# an emptyDir at /tmp for the embedded NATS store, and any other path Falco Talon writes to
+# (e.g. a file output destination) needs extraVolumes and extraVolumeMounts.
+securityContext:
+  # -- disallow privilege escalation
+  allowPrivilegeEscalation: false
+  # -- capabilities
+  capabilities:
+    # -- drop all capabilities
+    drop:
+      - ALL
+  # -- mount the root filesystem read-only
+  readOnlyRootFilesystem: true
+  # -- require a non-root user
+  runAsNonRoot: true
+  # -- seccomp profile
+  seccompProfile:
+    # -- seccomp profile type
+    type: RuntimeDefault
 
 # -- extra volumes to add to the pod (e.g. an emptyDir for a writable path when the
 # container runs with readOnlyRootFilesystem: true)

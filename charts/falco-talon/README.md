@@ -149,7 +149,14 @@ helm delete falco-talon -n falco
 | rbac.serviceAccount.name | string | `""` | name of the service account |
 | replicaCount | int | `2` | number of running pods |
 | resources | object | `{}` | resources |
-| securityContext | object | `{}` | container security context applied to the falco-talon container. Empty by default; set fields such as readOnlyRootFilesystem, allowPrivilegeEscalation, runAsNonRoot, capabilities and seccompProfile to run the container under a restricted profile. |
+| securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}` | container security context applied to the falco-talon container. Restricted by default; set it (or a field) to null to remove it. The root filesystem is read-only: the chart mounts an emptyDir at /tmp for the embedded NATS store, and any other path Falco Talon writes to (e.g. a file output destination) needs extraVolumes and extraVolumeMounts. |
+| securityContext.allowPrivilegeEscalation | bool | `false` | disallow privilege escalation |
+| securityContext.capabilities | object | `{"drop":["ALL"]}` | capabilities |
+| securityContext.capabilities.drop | list | `["ALL"]` | drop all capabilities |
+| securityContext.readOnlyRootFilesystem | bool | `true` | mount the root filesystem read-only |
+| securityContext.runAsNonRoot | bool | `true` | require a non-root user |
+| securityContext.seccompProfile | object | `{"type":"RuntimeDefault"}` | seccomp profile |
+| securityContext.seccompProfile.type | string | `"RuntimeDefault"` | seccomp profile type |
 | service | object | `{"annotations":{},"port":2803,"type":"ClusterIP"}` | service parameters |
 | service.annotations | object | `{}` | annotations of the service |
 | service.port | int | `2803` | port of the service |

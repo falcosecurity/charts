@@ -1,4 +1,10 @@
 ---
+{{- $userTmp := false }}
+{{- range .Values.extraVolumeMounts }}
+{{- if eq (clean (toString .mountPath)) "/tmp" }}
+{{- $userTmp = true }}
+{{- end }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -86,6 +92,10 @@ spec:
               mountPath: "/etc/falco-talon/rules.yaml"
               subPath: rules.yaml
               readOnly: true
+            {{- if not $userTmp }}
+            - name: "falco-talon-tmp"
+              mountPath: "/tmp"
+            {{- end }}
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -108,6 +118,10 @@ spec:
         - name: "config"
           secret:
             secretName: "{{ include "falco-talon.name" . }}-config"
+        {{- if not $userTmp }}
+        - name: "falco-talon-tmp"
+          emptyDir: {}
+        {{- end }}
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
