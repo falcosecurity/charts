@@ -3,6 +3,10 @@
 This file documents all notable changes to Falco Talon Helm Chart. The release
 numbering uses [semantic versioning](http://semver.org).
 
+## 0.5.2 - 2026-12-28
+
+- use `rbac.serviceAccount.name` for the Deployment and the created ServiceAccount, not only for the ClusterRoleBinding. With `rbac.serviceAccount.create=false` the pod referenced a `falco-talon` service account that the chart does not create. With `rbac.serviceAccount.create=true`, a `rbac.serviceAccount.name` that was ignored before now renames the created ServiceAccount on upgrade; if that account already exists outside the release, set `rbac.serviceAccount.create=false`
+
 ## 0.5.1 - 2026-11-27
 
 - render `config.notifiers.loki.customHeaders` as a map, the type Falco Talon's Loki notifier reads for `custom_headers`. The list it rendered before was ignored, so no custom header was sent
