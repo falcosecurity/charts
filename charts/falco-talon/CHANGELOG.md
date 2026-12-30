@@ -3,6 +3,10 @@
 This file documents all notable changes to Falco Talon Helm Chart. The release
 numbering uses [semantic versioning](http://semver.org).
 
+## 0.5.2 - 2026-12-30
+
+- compute `secret-checksum` from the rendered `secrets.yaml` template instead of `lookup` so `helm upgrade` rolls Falco Talon pods when config values change
+
 ## 0.5.1 - 2026-11-27
 
 - render `config.notifiers.loki.customHeaders` as a map, the type Falco Talon's Loki notifier reads for `custom_headers`. The list it rendered before was ignored, so no custom header was sent
